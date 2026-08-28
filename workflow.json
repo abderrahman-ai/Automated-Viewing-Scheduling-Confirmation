@@ -1,0 +1,777 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "9e2e6854-a378-4708-a631-5b106d69fadf",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        176
+      ],
+      "webhookId": "2be4e45e-b95c-4b60-aa59-7d39d465e8be",
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "property_address",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Property address for the viewing__>"
+            },
+            {
+              "id": "a2",
+              "name": "maps_link",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Google Maps link to the property__>"
+            },
+            {
+              "id": "a3",
+              "name": "agent_name",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Agent name__>"
+            },
+            {
+              "id": "a4",
+              "name": "agent_contact",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Agent contact number__>"
+            },
+            {
+              "id": "a5",
+              "name": "agent_email",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Agent email (for calendar invite)__>"
+            },
+            {
+              "id": "a6",
+              "name": "landlord_email",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Landlord/key-holder email (for calendar invite)__>"
+            },
+            {
+              "id": "a7",
+              "name": "landlord_chat_id",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Landlord/key-holder Telegram chat ID__>"
+            },
+            {
+              "id": "a8",
+              "name": "parking_instructions",
+              "type": "string",
+              "value": "<__PLACEHOLDER_VALUE__Parking instructions / access code__>"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "73df6b14-e520-4d95-a1fa-4c8e774e7e53",
+      "name": "Viewing Details",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "={{ $(\"Telegram Trigger\").item.json.message.text }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "instructions": "You are a lead qualification assistant for a real estate agency. Classify the inbound message and return ONLY a JSON object with keys: interested (boolean: true if the person wants to book or schedule a property viewing), property_reference (string: any property name/address/id mentioned, else empty string), requires_landlord (boolean: true if it concerns a tenanted/rental property that would need landlord or key-holder coordination, else false).",
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          }
+        }
+      },
+      "id": "fa9143e7-8958-4b65-a7b7-504da836d3aa",
+      "name": "Classify Intent",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        176
+      ],
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.output[0].content[0].text.interested }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9be9a833-4c9a-4870-96f5-0a4d264daf82",
+      "name": "Viewing Interest?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        176
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "taahpin4@gmail.com",
+          "mode": "list",
+          "cachedResultName": "taahpin4@gmail.com"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $now.toISO() }}",
+        "timeMax": "={{ $now.plus({ days: 7 }).toISO() }}",
+        "options": {
+          "orderBy": "startTime"
+        }
+      },
+      "id": "2201497a-bb0a-4937-879e-4198d3d5c3a1",
+      "name": "Fetch Agent Availability",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        80
+      ],
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.all().map(i => i.json).filter(e => e && e.start && e.start.dateTime);\nfunction overlaps(s, e) {\n  return events.some(function (ev) {\n    const es = new Date(ev.start.dateTime).getTime();\n    const ee = new Date(ev.end && ev.end.dateTime ? ev.end.dateTime : ev.start.dateTime).getTime();\n    return s < ee && e > es;\n  });\n}\nconst times = [10, 14, 11, 15, 9, 16];\nconst now = new Date();\nconst slots = [];\nconst day = new Date(now.getFullYear(), now.getMonth(), now.getDate());\nlet bd = 0;\nwhile (slots.length < 3 && bd < 12) {\n  day.setDate(day.getDate() + 1);\n  const dow = day.getDay();\n  if (dow === 0 || dow === 6) continue;\n  bd++;\n  for (const h of times) {\n    const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, 0, 0, 0);\n    const end = new Date(start.getTime() + 3600000);\n    if (start.getTime() < now.getTime()) continue;\n    if (!overlaps(start.getTime(), end.getTime())) {\n      const label = start.toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit', hour12: true });\n      slots.push({ startISO: start.toISOString(), endISO: end.toISOString(), label: label });\n      break;\n    }\n  }\n}\nconst lines = slots.map(function (s, i) { return (i + 1) + ') ' + s.label; });\nconst offerText = 'Thanks for your interest in a viewing! We have these slots available:\\n' + lines.join('\\n') + '\\n\\nReply with your preferred time (for example: ' + (slots[0] ? slots[0].label : 'Tuesday 10:00 AM') + ').';\nreturn [{ json: { slots: slots, offerText: offerText } }];"
+      },
+      "id": "a7ca2911-9fb4-4597-85ed-8fd285db2f1b",
+      "name": "Compute Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $(\"Classify Intent\").item.json.output[0].content[0].text.requires_landlord }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "63eebb87-3496-471d-a72b-8de6769273e0",
+      "name": "Requires Landlord?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $(\"Viewing Details\").item.json.landlord_chat_id }}",
+        "message": "=Quick availability check for a viewing at {{ $(\"Viewing Details\").item.json.property_address }}.\n\nProposed slots:\n{{ $(\"Compute Slots\").item.json.slots.map(s => s.label).join(\"\\n\") }}\n\nReply with which slots work for you (30 min to respond, otherwise we proceed with agent-only slots).",
+        "responseType": "freeText",
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 30,
+              "resumeUnit": "minutes"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "486ceff3-09e4-46ef-957e-2f5e3fb4de2c",
+      "name": "Poll Landlord",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        0
+      ],
+      "webhookId": "3c129667-86fb-4431-a43a-87adf17b89a4",
+      "credentials": {
+        
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "chatId": "={{ $(\"Telegram Trigger\").item.json.message.chat.id }}",
+        "message": "={{ $(\"Compute Slots\").item.json.offerText }}",
+        "responseType": "freeText",
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "resumeAmount": 2,
+              "resumeUnit": "days"
+            }
+          },
+          "appendAttribution": false
+        }
+      },
+      "id": "723d1baf-d278-4649-8807-87be7e6280f7",
+      "name": "Offer Slots To Prospect",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1792,
+        80
+      ],
+      "webhookId": "f72b83f7-dcb7-4ab2-b334-971be70a2fee",
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").item.json.message.chat.id }}",
+        "text": "Thanks for your message! One of our agents will get back to you shortly.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "eac4dbad-8537-4249-9fcd-c2a6af7b904e",
+      "name": "Acknowledge Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        272
+      ],
+      "webhookId": "89fa168f-005a-4aa3-9c9a-a596c4715946",
+      "credentials": {
+        
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const reply = ($json.data && $json.data.text ? String($json.data.text) : '').toLowerCase();\nconst slots = $('Compute Slots').first().json.slots || [];\nfunction score(label) {\n  const l = label.toLowerCase();\n  let sc = 0;\n  const dayName = l.split(',')[0].trim();\n  if (dayName && reply.indexOf(dayName) !== -1) sc += 2;\n  const hourMatch = l.match(/\\d+/);\n  if (hourMatch && reply.indexOf(hourMatch[0]) !== -1) sc += 1;\n  return sc;\n}\nlet chosen = slots[0] || null;\nlet best = -1;\nfor (const s of slots) {\n  const sc = score(s.label);\n  if (sc > best) { best = sc; chosen = s; }\n}\nreturn [{ json: { chosen: chosen, reply: reply } }];"
+      },
+      "id": "fbe9de6d-0d8d-423e-ae8c-8ff469e2d11e",
+      "name": "Parse Choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "taahpin4@gmail.com",
+          "mode": "list",
+          "cachedResultName": "taahpin4@gmail.com"
+        },
+        "start": "={{ $json.chosen.startISO }}",
+        "end": "={{ $json.chosen.endISO }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $(\"Viewing Details\").item.json.agent_email }}",
+            "={{ $(\"Viewing Details\").item.json.landlord_email }}"
+          ],
+          "description": "=Viewing booked automatically. Prospect: {{ $(\"Telegram Trigger\").item.json.message.from.first_name }} (@{{ $(\"Telegram Trigger\").item.json.message.from.username }}).",
+          "location": "={{ $(\"Viewing Details\").item.json.property_address }}",
+          "sendUpdates": "all",
+          "summary": "=Property Viewing - {{ $(\"Classify Intent\").item.json.output[0].content[0].text.property_reference }}"
+        }
+      },
+      "id": "8c5a84fb-9343-46f4-ab77-a5a0567efcf1",
+      "name": "Book Viewing",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        2240,
+        80
+      ],
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "deal",
+        "stage": "qualifiedtobuy",
+        "additionalFields": {
+          "description": "=Viewing scheduled for {{ $(\"Parse Choice\").item.json.chosen.label }} at {{ $(\"Viewing Details\").item.json.property_address }}.",
+          "dealName": "=Viewing - {{ $(\"Classify Intent\").item.json.output[0].content[0].text.property_reference }} - {{ $(\"Telegram Trigger\").item.json.message.from.first_name }}"
+        }
+      },
+      "id": "7f1ad278-873e-4975-b0ae-f4818e37d369",
+      "name": "Log Viewing In CRM",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        2464,
+        80
+      ],
+      "credentials": {
+      
+      }
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ DateTime.fromISO($('Parse Choice').item.json.chosen.startISO).minus({ hours: 48 }).toISO() }}"
+      },
+      "id": "dc000e79-eb80-4bbf-84ca-12e1c7059f39",
+      "name": "Wait Until 48h Before",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2688,
+        80
+      ],
+      "webhookId": "bc04150f-8862-49dd-9e85-e76dee712872"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").item.json.message.chat.id }}",
+        "text": "=Reminder: your property viewing is on {{ $(\"Parse Choice\").item.json.chosen.label }}.\n\n📍 {{ $(\"Viewing Details\").item.json.property_address }}\n🗺️ {{ $(\"Viewing Details\").item.json.maps_link }}\n👤 Your agent: {{ $(\"Viewing Details\").item.json.agent_name }} ({{ $(\"Viewing Details\").item.json.agent_contact }})\n\nSee you there!",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b8a24035-1b33-4432-a6ce-f1b56bb502df",
+      "name": "48h Reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
+        80
+      ],
+      "webhookId": "4c3621c2-7432-427f-b789-8acbd5fa2528",
+      "credentials": {
+     
+      }
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ DateTime.fromISO($('Parse Choice').item.json.chosen.startISO).minus({ hours: 2 }).toISO() }}"
+      },
+      "id": "007ddd35-4f5e-4cf4-b274-1a87f52557bf",
+      "name": "Wait Until 2h Before",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3136,
+        80
+      ],
+      "webhookId": "4b6ff9fe-4ebc-470b-a1bf-85c316caa102"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").item.json.message.chat.id }}",
+        "text": "=Your viewing is in about 2 hours ({{ $(\"Parse Choice\").item.json.chosen.label }}).\n\n📍 {{ $(\"Viewing Details\").item.json.property_address }}\n🅿️ Access & parking: {{ $(\"Viewing Details\").item.json.parking_instructions }}\n\nText us if anything changes.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6ab9abc4-cde9-405c-873b-7f8ad5ecc314",
+      "name": "2h Reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        80
+      ],
+      "webhookId": "3ae94e5c-7287-4306-93fb-e618807d0ff4",
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ DateTime.fromISO($('Parse Choice').item.json.chosen.endISO).plus({ hours: 1 }).toISO() }}"
+      },
+      "id": "ebabbe71-73dc-4672-a8a5-38545c971b65",
+      "name": "Wait Until 1h After",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3584,
+        80
+      ],
+      "webhookId": "eef8dd11-6caa-4acb-93cd-1bf6ab68552a"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $(\"Telegram Trigger\").item.json.message.chat.id }}",
+        "text": "How did the viewing go? Any questions we can answer, or would you like to arrange a second viewing or make an offer? Just reply here and your agent will pick it up.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "1dd6df9e-31de-4a58-83b0-03aef91dd476",
+      "name": "Post-Viewing Follow-up",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3808,
+        80
+      ],
+      "webhookId": "6c8df24e-4c90-4628-99fb-f4c64b516a04",
+      "credentials": {
+       
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 🏠 Automated Viewing Scheduling & Confirmation\n\nBooks, confirms and reminds prospects for property viewings automatically — no phone tag.\n\n**Flow:** Lead interest → availability sync → slot offer → confirmation → reminder cascade.\n\n⚙️ Fill the **Viewing Details** node with the property address, Maps link, agent + landlord contact info, and access/parking notes before going live.",
+        "height": 204,
+        "width": 1132,
+        "color": 4
+      },
+      "id": "97739a27-d13d-45af-bd4b-f8de6142a1b7",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        -432
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Intake & Intent\n\nInbound Telegram message → OpenAI classifies viewing interest, extracts the property reference, and flags whether landlord coordination is needed. Non-booking messages get a polite auto-acknowledgement.",
+        "height": 140,
+        "width": 640,
+        "color": 5
+      },
+      "id": "a46081d8-f1cc-4d00-8a17-17f36f43cfdc",
+      "name": "Stage 1 - Intake & Intent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        464,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Availability & Coordination\n\nPull the agent's free slots for the next business days from Google Calendar, compute three offerable time slots, and — for tenanted properties — poll the landlord/key-holder (30-min timeout, then fall back to agent-only slots).",
+        "height": 152,
+        "width": 760,
+        "color": 6
+      },
+      "id": "3385e170-b7fd-4f6c-b6e7-2314d0bbb4a1",
+      "name": "Stage 2 - Availability & Coordination",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Offer & Confirmation\n\nOffer the three slots to the prospect and wait for a reply. Match their choice, book the Google Calendar event with invites to all parties, and log the viewing as a HubSpot deal.",
+        "height": 140,
+        "width": 760,
+        "color": 3
+      },
+      "id": "a47f7af6-0e85-4843-8292-9a1bb0ff24a3",
+      "name": "Stage 3 - Offer & Confirmation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Reminder Cascade\n\n**48h before:** address + Google Maps link + agent contact.\n**2h before:** parking instructions / access codes.\n**1h after:** post-viewing follow-up routed back to the agent.",
+        "height": 136,
+        "width": 600,
+        "color": "#250404"
+      },
+      "id": "9c21c36e-d2d4-4bdf-8679-9104c200ea7e",
+      "name": "Stage 4 - Reminder Cascade",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2928,
+        496
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Viewing Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Viewing Details": {
+      "main": [
+        [
+          {
+            "node": "Classify Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Intent": {
+      "main": [
+        [
+          {
+            "node": "Viewing Interest?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Viewing Interest?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Agent Availability",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acknowledge Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Agent Availability": {
+      "main": [
+        [
+          {
+            "node": "Compute Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Slots": {
+      "main": [
+        [
+          {
+            "node": "Requires Landlord?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requires Landlord?": {
+      "main": [
+        [
+          {
+            "node": "Poll Landlord",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Offer Slots To Prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Landlord": {
+      "main": [
+        [
+          {
+            "node": "Offer Slots To Prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Offer Slots To Prospect": {
+      "main": [
+        [
+          {
+            "node": "Parse Choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Choice": {
+      "main": [
+        [
+          {
+            "node": "Book Viewing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Viewing": {
+      "main": [
+        [
+          {
+            "node": "Log Viewing In CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Viewing In CRM": {
+      "main": [
+        [
+          {
+            "node": "Wait Until 48h Before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until 48h Before": {
+      "main": [
+        [
+          {
+            "node": "48h Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "48h Reminder": {
+      "main": [
+        [
+          {
+            "node": "Wait Until 2h Before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until 2h Before": {
+      "main": [
+        [
+          {
+            "node": "2h Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2h Reminder": {
+      "main": [
+        [
+          {
+            "node": "Wait Until 1h After",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until 1h After": {
+      "main": [
+        [
+          {
+            "node": "Post-Viewing Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "6797035f88f00eeffe6a75f01ed6337d10b6f0acd2ad2db6074c7f8462b1ada7"
+  }
+}
